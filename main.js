@@ -128,13 +128,16 @@ function buildSleeve(side, mats) {
   // sleeve grows out of the shoulder and falls down-outward; the first ring
   // sits inside the torso so the seam is closed from every angle
   const p0 = new THREE.Vector3(side * 0.140, H * 0.845, 0.0);
-  const p1 = new THREE.Vector3(side * 0.328, H * 0.545, 0.020);
-  const g = tubeGeo(p0, p1, 0.090, 0.072, 26, 18);
+  const p1 = new THREE.Vector3(side * 0.285, H * 0.330, 0.020);
+  const g = tubeGeo(p0, p1, 0.088, 0.070, 26, 18);
   const m = new THREE.Mesh(g, mats.sleeve);
   m.castShadow = true;
   m.material.side = THREE.DoubleSide;
   const grp = new THREE.Group();
   grp.add(m);
+  const inner = new THREE.Mesh(tubeGeo(p1, new THREE.Vector3().copy(p1).addScaledVector(new THREE.Vector3().subVectors(p0, p1).normalize(), 0.045), 0.070, 0.066, 20, 3), mats.navyBand);
+  inner.material = mats.navyBand;
+  grp.add(inner);
   // cuff band at the sleeve opening
   const dir = new THREE.Vector3().subVectors(p1, p0).normalize();
   const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.073, 0.009, 8, 28), mats.navyBand);
@@ -244,15 +247,19 @@ function buildShorts(woodTex, mint, navy) {
   // waistband (closed ring)
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.142, 0.145, 0.055, 40, 1, false), navy);
   band.position.y = waistY; band.scale.z = 0.66; band.castShadow = true; g.add(band);
-  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.158, 0.15, 40, 1, false), mint);
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.158, 0.15, 40, 1, false), navy);
   seat.position.y = waistY - 0.10; seat.scale.z = 0.66; seat.castShadow = true; g.add(seat);
   // two closed legs
   for (const side of [-1, 1]) {
     const p0 = new THREE.Vector3(side * 0.076, waistY - 0.16, 0);
     const p1 = new THREE.Vector3(side * 0.086, waistY - 0.16 - legLen, 0.004);
-    const leg = new THREE.Mesh(tubeGeo(p0, p1, 0.086, 0.092, 24, 10), mint);
-    leg.castShadow = true; leg.material = mint.clone(); leg.material.side = THREE.DoubleSide;
+    const leg = new THREE.Mesh(tubeGeo(p0, p1, 0.086, 0.092, 24, 10), navy);
+    leg.castShadow = true; leg.material = navy.clone(); leg.material.side = THREE.DoubleSide;
     g.add(leg);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.016, legLen + 0.06, 0.115), mint);
+    stripe.position.set(side * 0.160, waistY - 0.14 - legLen / 2, 0.0);
+    stripe.castShadow = true;
+    g.add(stripe);
   }
   return g;
 }
@@ -353,8 +360,9 @@ window.addEventListener('error', (e) => window.__errors.push(String(e.message ||
 window.addEventListener('unhandledrejection', (e) => window.__errors.push('promise: ' + String(e.reason)));
 
 const files = {
-  front: './atlas.webp',
-  back: './atlas.webp',
+  front: './atlas2.webp',
+  back: './atlas2.webp',
+  sleeve: './p_sleeve.jpg',
   nrm: './normal.jpg',
   wood: './wood.jpg',
 };
@@ -382,7 +390,8 @@ Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then
 
   const mint = new THREE.MeshStandardMaterial({ color: 0x8ed3bd, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide });
   const navy = new THREE.MeshStandardMaterial({ color: 0x121c33, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.3 });
-  const mats = { sleeve: mint, nrm: T.nrm, navyBand: navy };
+    const sleeveMat = new THREE.MeshStandardMaterial({ map: T.sleeve, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide });
+  const mats = { sleeve: sleeveMat, nrm: T.nrm, navyBand: navy };
   const model = new THREE.Group();
   scene.add(model);
   window.__model = model;
@@ -463,7 +472,7 @@ Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then
 const state = {
   yaw: params.has('yaw') ? parseFloat(params.get('yaw')) : 0,
   pitch: params.has('pitch') ? parseFloat(params.get('pitch')) : 0.06,
-  dist: params.has('dist') ? parseFloat(params.get('dist')) : 2.55,
+  dist: params.has('dist') ? parseFloat(params.get('dist')) : 2.95,
   yawVel: 0, pitchVel: 0,
   dragging: false, lastX: 0, lastY: 0, lastT: 0,
   idle: 0, pointers: new Map(), pinchStart: 0, pinchDist: 1.62,
