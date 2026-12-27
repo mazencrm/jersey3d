@@ -73,14 +73,16 @@ function kitMaterial(design, nrm) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.designMap = { value: design };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 kituv;\nvarying vec2 vKitUV;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKitUV = kituv;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 kituv;\nvarying vec2 vKitUV;\nvarying vec2 vKitR;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKitUV = kituv;\nvKitR = vec2(length(position.xz), position.y);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D designMap;\nvarying vec2 vKitUV;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D designMap;\nvarying vec2 vKitUV;\nvarying vec2 vKitR;')
       .replace('#include <map_fragment>', [
         'float kV = clamp(vKitUV.y, 0.0, 1.0);',
         'vec3 kDesign = texture2D(designMap, vec2(vKitUV.x, kV)).rgb;',
-        'diffuseColor.rgb = kDesign;',
+        'vec3 kSleeve = vec3(0.00182, 0.00560, 0.01938);',
+        'float kS = smoothstep(0.405, 0.445, vKitR.x) * smoothstep(0.26, 0.34, vKitR.y);',
+        'diffuseColor.rgb = mix(kDesign, kSleeve, kS);',
       ].join('\n'));
   };
   return m;
