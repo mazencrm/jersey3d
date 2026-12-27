@@ -67,6 +67,7 @@ function kitMaterial(design, nrm) {
   const m = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.86, metalness: 0.0,
     envMapIntensity: 0.32, side: THREE.DoubleSide,
+    emissive: new THREE.Color(0x0e1a2e), emissiveIntensity: 0.35,
   });
   if (design) { design.wrapS = design.wrapT = THREE.RepeatWrapping; design.minFilter = THREE.LinearMipmapLinearFilter; design.anisotropy = 4; }
   m.onBeforeCompile = (sh) => {
@@ -309,10 +310,11 @@ Promise.all([
   scene.add(buildRoom(T.wood));
 
   /* lights: soft, cinematic, warm key + cool fill + rim */
+  scene.add(new THREE.AmbientLight(0x2a3a5c, 0.55));
   const hemi = new THREE.HemisphereLight(0xc9d8ff, 0x3a2618, 0.95);
   scene.add(hemi);
 
-  const key = new THREE.SpotLight(0xfff0dd, 13, 8, 0.7, 0.65, 1.6);
+  const key = new THREE.SpotLight(0xfff0dd, 9.5, 8, 0.7, 0.65, 1.6);
   key.position.set(1.15, 1.75, 1.55);
   key.target.position.set(0, 0.45, 0);
   key.castShadow = true;
@@ -369,6 +371,7 @@ const state = {
   yawVel: 0, pitchVel: 0,
   dragging: false, lastX: 0, lastY: 0, lastT: 0,
   idle: 0, pointers: new Map(), pinchStart: 0, pinchDist: 1.62,
+  userDist: params.has('dist'),
   target: new THREE.Vector3(0, 0.42, 0),
 };
 
@@ -396,7 +399,8 @@ canvas.addEventListener('pointermove', (e) => {
     const [a, b] = [...state.pointers.values()];
     const d = Math.hypot(a.x - b.x, a.y - b.y);
     if (state.pinchStart > 0) {
-      state.dist = THREE.MathUtils.clamp(state.pinchDist * (state.pinchStart / d), 0.95, 3.2);
+      state.userDist = true;
+      state.dist = THREE.MathUtils.clamp(state.pinchDist * (state.pinchStart / d), 0.95, 3.6);
     }
     return;
   }
@@ -426,7 +430,8 @@ canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  state.dist = THREE.MathUtils.clamp(state.dist + e.deltaY * 0.0016, 0.95, 3.2);
+  state.userDist = true;
+  state.dist = THREE.MathUtils.clamp(state.dist + e.deltaY * 0.0016, 0.95, 3.6);
   state.idle = 0;
 }, { passive: false });
 
@@ -434,11 +439,20 @@ canvas.addEventListener('wheel', (e) => {
 let clock = null;
 let fpsAcc = 0, fpsN = 0, fpsVal = 0;
 
+function fitDist() {
+  const a = Math.max(0.34, window.innerWidth / Math.max(1, window.innerHeight));
+  const tanY = Math.tan(camera.fov * Math.PI / 360);
+  const byH = 1.30 / (0.78 * 2 * tanY);
+  const byW = 0.82 / (0.86 * 2 * tanY * a);
+  return Math.min(3.4, Math.max(1.6, Math.max(byH, byW)));
+}
+
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (!state.userDist) state.dist = fitDist();
 }
 window.addEventListener('resize', resize);
 
