@@ -24,195 +24,75 @@ function tex(url, srgb = true) {
 }
 
 /* ------------------------------------------------------------------ shirt */
-const H = 0.70;                        // body height, hem to collar
-const RX = 0.260, RZ = 0.130;          // half width / half depth at the chest
-const ARC = 1.2566;                    // 72 deg: each panel spans this either side of centre
+// CC0 blank football kit (mint.gg), 18,812 tris, shirt + shorts in one mesh.
+// The mesh's own UV atlas is scattered, so the print is projected onto it
+// cylindrically in the shader instead of being painted into that atlas.
+const KIT_YMIN = -0.300;                 // shirt hem, tucked inside the waistband
+const KIT_YMAX = 0.945;
+const KIT_H = KIT_YMAX - KIT_YMIN;
+const KIT_SCALE = 0.66;
 
-const PROF = [                         // t, width mult, depth mult
-  [0.00, 0.900, 0.900],
-  [0.28, 0.860, 0.865],
-  [0.55, 0.900, 0.900],
-  [0.76, 1.000, 1.000],
-  [0.88, 0.985, 0.970],
-  [0.94, 0.740, 0.800],
-  [0.98, 0.470, 0.560],
-  [1.00, 0.330, 0.420],
-];
-
-function smooth(x, a, b) {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
-
-function profAt(t) {
-  for (let i = 1; i < PROF.length; i++) {
-    if (t <= PROF[i][0]) {
-      const [t0, x0, z0] = PROF[i - 1], [t1, x1, z1] = PROF[i];
-      const k = (t - t0) / (t1 - t0);
-      const e = k * k * (3 - 2 * k);
-      return [x0 + (x1 - x0) * e, z0 + (z1 - z0) * e];
-    }
-  }
-  const last = PROF[PROF.length - 1];
-  return [last[1], last[2]];
-}
-
-// shoulders slope down away from the neck
-function dropAt(t, a) {
-  const w = smooth(t, 0.86, 0.945) * (1 - smooth(t, 0.955, 1.0));
-  const s = Math.sin(a);
-  return 0.045 * s * s * w;
-}
-
-// superellipse cross-section: flat chest face, tight corners, so the print
-// stays on the face and turns away sharply at the side seam
-const SE = 2.6;
-function nX(a) { const v = Math.sin(a); return Math.sign(v) * Math.pow(Math.abs(v), 2 / SE); }
-function nZ(a) { const v = Math.cos(a); return Math.sign(v) * Math.pow(Math.abs(v), 2 / SE); }
-
-function panelGeo(a0, a1, segs, rings) {
-  const pos = [], uv = [], idx = [];
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings, y = t * H;
-    const [sx, sz] = profAt(t);
-    for (let j = 0; j <= segs; j++) {
-      const k = j / segs;
-      const a = a0 + (a1 - a0) * k;
-      pos.push(RX * nX(a) * sx, y - dropAt(t, a), RZ * nZ(a) * sz);
-      uv.push(k, t);
-    }
-  }
-  for (let i = 0; i < rings; i++) {
-    for (let j = 0; j < segs; j++) {
-      const a = i * (segs + 1) + j, b = a + 1, c = a + segs + 1, d = c + 1;
-      idx.push(a, b, c, c, b, d);
-    }
-  }
+function kitGeometry(buf) {
+  const NV = 12161, NI = 56436;
+  const pos = new Float32Array(buf, 0, NV * 3);
+  const nrm = new Float32Array(buf, NV * 12, NV * 3);
+  const uvs = new Float32Array(buf, NV * 24, NV * 2);
+  const idx = new Uint16Array(buf, NV * 32, NI);
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-function tubeGeo(p0, p1, r0, r1, SEG = 26, RINGS = 14) {
-  const ax = new THREE.Vector3().subVectors(p1, p0);
-  const L = ax.length(); ax.normalize();
-  const up = Math.abs(ax.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
-  const b1 = new THREE.Vector3().crossVectors(up, ax).normalize();
-  const b2 = new THREE.Vector3().crossVectors(ax, b1).normalize();
-  const pos = [], uv = [], idx = [];
-  for (let i = 0; i <= RINGS; i++) {
-    const t = i / RINGS;
-    const r = r0 + (r1 - r0) * t;
-    const c = new THREE.Vector3().copy(p0).addScaledVector(ax, t * L);
-    for (let j = 0; j <= SEG; j++) {
-      const a = (j / SEG) * Math.PI * 2;
-      const p = c.clone().addScaledVector(b1, Math.cos(a) * r).addScaledVector(b2, Math.sin(a) * r);
-      pos.push(p.x, p.y, p.z);
-      uv.push(j / SEG, t);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const g2 = g.toNonIndexed();
+  const P = g2.attributes.position.array;
+  const n = P.length / 3;
+  const k = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    k[i * 2] = 0.5 + Math.atan2(x, z) / 6.28318530718;
+    k[i * 2 + 1] = (y - KIT_YMIN) / KIT_H;
+  }
+  for (let t = 0; t < n; t += 3) {
+    const a = k[t * 2], b = k[(t + 1) * 2], c = k[(t + 2) * 2];
+    if (Math.max(a, b, c) - Math.min(a, b, c) > 0.5) {
+      for (let j = 0; j < 3; j++) if (k[(t + j) * 2] < 0.5) k[(t + j) * 2] += 1;
     }
   }
-  for (let i = 0; i < RINGS; i++) {
-    for (let j = 0; j < SEG; j++) {
-      const a = i * (SEG + 1) + j, b = a + 1, c = a + SEG + 1, d = c + 1;
-      idx.push(a, b, c, c, b, d);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
+  g2.setAttribute('kituv', new THREE.BufferAttribute(k, 2));
+  g2.computeBoundingSphere();
+  return g2;
 }
 
-// one sleeve: a cut cone hung 40 deg off the vertical from the shoulder
-function buildSleeve(side, mats) {
-  const grp = new THREE.Group();
-  const ANG = 0.52;                                    // 30 deg off vertical
-  const start = new THREE.Vector3(side * 0.205, H * 0.845, -0.006);
-  const dir = new THREE.Vector3(side * Math.sin(ANG), -Math.cos(ANG), 0.075).normalize();
-  const end = start.clone().addScaledVector(dir, 0.225);
-
-  const arm = new THREE.Mesh(tubeGeo(start, end, 0.096, 0.089, 26, 12), mats.sleeve);
-  arm.castShadow = true;
-  grp.add(arm);
-
-  // the inside of the opening is fabric, not a hole
-  const lipEnd = end.clone().addScaledVector(dir, -0.052);
-  const lip = new THREE.Mesh(tubeGeo(end, lipEnd, 0.088, 0.081, 22, 3), mats.navyInner);
-  grp.add(lip);
-
-  // close the opening with fabric so the cuff is not a hole
-  const cap = new THREE.Mesh(new THREE.CircleGeometry(0.084, 26), mats.navyInner);
-  cap.position.copy(lipEnd);
-  cap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-  grp.add(cap);
-
-  // cuff ring at the opening
-  const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.089, 0.0110, 9, 30), mats.navyBand);
-  cuff.position.copy(end).addScaledVector(dir, -0.004);
-  cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-  cuff.castShadow = true;
-  grp.add(cuff);
-  grp.scale.z = 0.74;                                  // flatten the tube so it does not lie over the chest
-  return grp;
-}
-
-function clothMat(map, nrm, rep) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.32 });
-  if (nrm) {
-    const n = nrm.clone();
-    n.wrapS = n.wrapT = THREE.RepeatWrapping;
-    n.repeat.set(rep || 3, rep || 3);
-    n.needsUpdate = true;
-    m.normalMap = n;
-    m.normalScale = new THREE.Vector2(0.5, 0.5);
-  }
+function kitMaterial(design, nrm) {
+  const m = new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.86, metalness: 0.0,
+    envMapIntensity: 0.32, side: THREE.DoubleSide,
+  });
+  if (design) { design.wrapS = design.wrapT = THREE.RepeatWrapping; design.minFilter = THREE.LinearMipmapLinearFilter; design.anisotropy = 4; }
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.designMap = { value: design };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 kituv;\nvarying vec2 vKitUV;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKitUV = kituv;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D designMap;\nvarying vec2 vKitUV;')
+      .replace('#include <map_fragment>', [
+        'float kV = clamp(vKitUV.y, 0.0, 1.0);',
+        'vec3 kDesign = texture2D(designMap, vec2(vKitUV.x, kV)).rgb;',
+        'diffuseColor.rgb = kDesign;',
+      ].join('\n'));
+  };
   return m;
 }
 
-function buildJersey(T, mats) {
+function buildKit(T, mats) {
   const g = new THREE.Group();
-
-  // front panel: the photo, mapped once, straight on the chest face
-  const front = new THREE.Mesh(panelGeo(-ARC, ARC, 28, 40), clothMat(mats.frontTex, mats.nrm, 2.4));
-  front.castShadow = true;
-  g.add(front);
-
-  // back panel: same, mirrored around the body so the name reads correctly
-  const back = new THREE.Mesh(panelGeo(Math.PI - ARC, Math.PI + ARC, 28, 40), clothMat(mats.backTex, mats.nrm, 2.4));
-  back.castShadow = true;
-  g.add(back);
-
-  // plain fabric gussets close the body between the two panels
-  for (const s of [-1, 1]) {
-    const a0 = s > 0 ? ARC : -Math.PI + ARC;
-    const a1 = s > 0 ? Math.PI - ARC : -ARC;
-    const gus = new THREE.Mesh(panelGeo(a0, a1, 14, 40), clothMat(mats.navyTex, mats.nrm, 5));
-    gus.castShadow = true;
-    g.add(gus);
-  }
-
-  g.add(buildSleeve(-1, mats), buildSleeve(1, mats));
-
-  // collar: a closed band of kit colour round the neck
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.017, 10, 44), mats.navyBand);
-  collar.rotation.x = Math.PI / 2;
-  collar.scale.set(1, 0.70, 1);
-  collar.position.y = H - 0.010;
-  collar.castShadow = true;
-  g.add(collar);
-
-  // hem: a slight curve, narrower than the chest
-  const hem = new THREE.Mesh(new THREE.CircleGeometry(0.234, 48), mats.navyInner);
-  hem.rotation.x = Math.PI / 2;
-  hem.scale.set(1, 0.48, 1);
-  hem.position.y = 0.001;
-  g.add(hem);
-
+  const mesh = new THREE.Mesh(kitGeometry(T.kit), mats.kitMat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  g.add(mesh);
+  g.scale.setScalar(KIT_SCALE);
+  g.position.y = 0.62;                   // hem of the shorts near the floor line
   return g;
 }
 
@@ -257,7 +137,7 @@ function buildShorts(mats) {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.206, 0.208, 0.062, 40, 1, false), mats.shortsMat);
   band.position.y = waistY; band.scale.z = 0.60; band.castShadow = true; g.add(band);
 
-  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.206, 0.200, 0.14, 40, 1, false), mats.shortsMat);
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.206, 0.202, 0.15, 40, 1, false), mats.shortsMat);
   seat.position.y = waistY - 0.10; seat.scale.z = 0.60; seat.castShadow = true; g.add(seat);
 
   for (const side of [-1, 1]) {
@@ -265,15 +145,17 @@ function buildShorts(mats) {
     const p1 = new THREE.Vector3(side * 0.104, waistY - 0.13 - legLen, 0.004);
     const leg = new THREE.Mesh(tubeGeo(p0, p1, 0.106, 0.098, 24, 8), mats.shortsMat);
     leg.scale.z = 0.80; leg.castShadow = true; g.add(leg);
-    // thin kit stripe down the outside of each leg
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.050, legLen + 0.10, 0.020), mats.mint);
-    stripe.position.set(side * 0.196, waistY - 0.12 - legLen / 2, 0.010);
-    stripe.castShadow = true; g.add(stripe);
+    // thin kit stripe lying on the outside of the leg, inside its outline
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.1015, 0.0945, legLen - 0.01, 10, 1, true, -0.34, 0.68), mats.mint);
+    stripe.position.set(side * 0.100, waistY - 0.13 - legLen / 2, 0);
+    stripe.scale.z = 0.80; stripe.rotation.z = side * 0.017;
+    stripe.material.side = THREE.DoubleSide;
+    g.add(stripe);
   }
 
-  // crotch: a small piece joining the two legs
-  const join = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.13), mats.shortsMat);
-  join.position.set(0, waistY - 0.16, 0); join.castShadow = true; g.add(join);
+  // crotch piece joining the two legs
+  const join = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.085, 0.13, 18, 1, false), mats.shortsMat);
+  join.position.set(0, waistY - 0.17, 0); join.scale.z = 0.62; join.castShadow = true; g.add(join);
   return g;
 }
 
@@ -373,16 +255,20 @@ window.addEventListener('error', (e) => window.__errors.push(String(e.message ||
 window.addEventListener('unhandledrejection', (e) => window.__errors.push('promise: ' + String(e.reason)));
 
 const files = {
-  front: './atlas2.webp',
-  back: './atlas2.webp',
-  sleeve: './p_sleeve.jpg',
-  nrm: './normal.jpg',
+  kit: './kit.bin',
+  design: './design.webp',
   wood: './wood.jpg',
   navy: './p_navy.jpg',
 };
 
-Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then((pairs) => {
-  const T = Object.fromEntries(pairs);
+function bin(url) {
+  return fetch(url).then((r) => r.arrayBuffer()).catch(() => null);
+}
+
+Promise.all([
+  tex(files.design), tex(files.wood), tex(files.navy), bin(files.kit),
+]).then(([design, wood, navyTex, kitBuf]) => {
+  const T = { design, wood, navy: navyTex, kit: kitBuf };
 
   // soft studio environment for reflections, plus the built room behind
   const ecv = document.createElement('canvas');
@@ -408,34 +294,17 @@ Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then
   sleeveMat.map = T.navy.clone(); sleeveMat.map.needsUpdate = true;
   sleeveMat.map.wrapS = sleeveMat.map.wrapT = THREE.RepeatWrapping;
   sleeveMat.map.repeat.set(2, 3);
-  const navyInner = new THREE.MeshStandardMaterial({ color: 0x0c1526, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.25, side: THREE.DoubleSide });
-  const shortsMat = new THREE.MeshStandardMaterial({ map: T.navy, color: 0xffffff, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.3 });
-  shortsMat.map.wrapS = shortsMat.map.wrapT = THREE.RepeatWrapping;
-  shortsMat.map.repeat.set(3, 3);
-  const atlasF = T.front.clone(); atlasF.needsUpdate = true; atlasF.offset.x = 0.0; atlasF.repeat.x = 0.5;
-  const atlasB = T.front.clone(); atlasB.needsUpdate = true; atlasB.offset.x = 0.5; atlasB.repeat.x = 0.5;
-  const mats = { sleeve: sleeveMat, nrm: T.nrm, navyBand: navy, navyInner,
-    frontTex: atlasF, backTex: atlasB, navyTex: T.navy, shortsMat, mint };
+  const kitMat = kitMaterial(T.design);
+  const mats = { kitMat };
   const model = new THREE.Group();
   scene.add(model);
   window.__model = model;
-  model.add(buildJersey(T, mats));
+  model.add(buildKit(T, mats));
 
   const hanger = buildHanger(T.wood);
-  hanger.position.set(0, H * 0.965, -0.030);
-  hanger.scale.setScalar(1.05);
+  hanger.position.set(0, 1.10, -0.02);
+  hanger.scale.setScalar(0.92);
   model.add(hanger);
-
-  // full kit: shorts hanging on their own wooden hanger behind-right
-  const shorts = buildShorts(mats);
-  shorts.position.set(0.30, 0.02, -0.52);
-  shorts.rotation.y = 0.18;
-  model.add(shorts);
-  const hanger2 = buildHanger(T.wood);
-  hanger2.position.set(0.30, 0.40, -0.54);
-  hanger2.scale.setScalar(0.80);
-  hanger2.rotation.y = 0.18;
-  model.add(hanger2);
 
   scene.add(buildRoom(T.wood));
 
@@ -496,11 +365,11 @@ Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then
 const state = {
   yaw: params.has('yaw') ? parseFloat(params.get('yaw')) : 0,
   pitch: params.has('pitch') ? parseFloat(params.get('pitch')) : 0.06,
-  dist: params.has('dist') ? parseFloat(params.get('dist')) : 2.72,
+  dist: params.has('dist') ? parseFloat(params.get('dist')) : 3.15,
   yawVel: 0, pitchVel: 0,
   dragging: false, lastX: 0, lastY: 0, lastT: 0,
   idle: 0, pointers: new Map(), pinchStart: 0, pinchDist: 1.62,
-  target: new THREE.Vector3(0, 0.35, 0),
+  target: new THREE.Vector3(0, 0.42, 0),
 };
 
 canvas.addEventListener('pointerdown', (e) => {
