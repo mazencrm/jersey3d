@@ -33,6 +33,7 @@ const KIT_YMIN = -0.300;                 // shirt hem, tucked inside the waistba
 const KIT_YMAX = 0.945;
 const KIT_H = KIT_YMAX - KIT_YMIN;
 const KIT_SCALE = 0.66;
+const FY = -0.45;          // floor plane: kit hem sits 0.45 above it
 
 function kitGeometry(buf) {
   const NV = 12161, NI = 56436;
@@ -244,70 +245,99 @@ function buildBall(r) {
   }));
 }
 
+
+function floorTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 1024;
+  const c = cv.getContext('2d');
+  const planks = 8, ph = 1024 / planks;
+  for (let i = 0; i < planks; i++) {
+    const y = i * ph;
+    const b = 96 + Math.round(14 * Math.sin(i * 2.3));
+    c.fillStyle = `rgb(${b + 24},${b - 6},${b - 34})`;
+    c.fillRect(0, y, 1024, ph);
+    for (let g = 0; g < 70; g++) {
+      const gy = y + Math.random() * ph;
+      c.strokeStyle = `rgba(0,0,0,${0.02 + Math.random() * 0.035})`;
+      c.lineWidth = 1 + Math.random();
+      c.beginPath();
+      c.moveTo(0, gy);
+      c.bezierCurveTo(300, gy + (Math.random() - 0.5) * 5, 700, gy + (Math.random() - 0.5) * 5, 1024, gy);
+      c.stroke();
+    }
+    c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(0, y + ph - 3, 1024, 3);
+    c.fillStyle = 'rgba(255,224,186,0.06)'; c.fillRect(0, y, 1024, 2);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
 function buildRoom(woodTex) {
   const g = new THREE.Group();
   const slat = slatTexture();
   slat.repeat.set(1, 1);
 
   // floor
-  const floorTex = woodTex.clone(); floorTex.needsUpdate = true;
-  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(11, 11);
+  const floorTex = floorTexture(); floorTex.repeat.set(6, 6);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(26, 26),
     new THREE.MeshStandardMaterial({ map: floorTex, color: 0x7d5c3c, roughness: 0.72, metalness: 0.02 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = -1.05; floor.receiveShadow = true;
+  floor.rotation.x = -Math.PI / 2; floor.position.y = FY; floor.receiveShadow = true;
   g.add(floor);
 
   // back + side walls (pushed well back so the room reads deep)
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1e, roughness: 0.95 });
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(18, 5.6), wallMat);
-  back.position.set(0, 1.55, -4.40); back.receiveShadow = true; g.add(back);
-  const left = new THREE.Mesh(new THREE.PlaneGeometry(10, 5.6), wallMat);
-  left.rotation.y = Math.PI / 2; left.position.set(-4.20, 1.55, -1.30); left.receiveShadow = true; g.add(left);
-  const right = new THREE.Mesh(new THREE.PlaneGeometry(10, 5.6), wallMat);
-  right.rotation.y = -Math.PI / 2; right.position.set(4.20, 1.55, -1.30); right.receiveShadow = true; g.add(right);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(18, 3.3), wallMat);
+  back.position.set(0, 1.15, -4.40); back.receiveShadow = true; g.add(back);
+  const left = new THREE.Mesh(new THREE.PlaneGeometry(10, 3.3), wallMat);
+  left.rotation.y = Math.PI / 2; left.position.set(-4.20, 1.15, -1.30); left.receiveShadow = true; g.add(left);
+  const right = new THREE.Mesh(new THREE.PlaneGeometry(10, 3.3), wallMat);
+  right.rotation.y = -Math.PI / 2; right.position.set(4.20, 1.15, -1.30); right.receiveShadow = true; g.add(right);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), new THREE.MeshStandardMaterial({ color: 0x1a130d, roughness: 1 }));
-  ceil.rotation.x = Math.PI / 2; ceil.position.y = 2.28; g.add(ceil);
+  ceil.rotation.x = Math.PI / 2; ceil.position.y = 2.55; g.add(ceil);
 
   // lockers: slatted doors with handles, standing against the back wall
   const lockerMat = new THREE.MeshStandardMaterial({ map: slat, color: 0xd2ad80, roughness: 0.66, metalness: 0.05 });
   const metal = new THREE.MeshStandardMaterial({ color: 0x2a2a2c, roughness: 0.45, metalness: 0.75 });
-  const LZ = -4.04, LH = 2.02, LW = 0.44, LD = 0.30, LS = 0.462;
+  const LZ = -4.04, LH = 1.58, LW = 0.44, LD = 0.30, LS = 0.462;
   for (let i = 0; i < 9; i++) {
     const x = (i - 4) * LS;
     const box = new THREE.Mesh(new THREE.BoxGeometry(LW, LH, LD), lockerMat);
-    box.position.set(x, -1.05 + LH / 2, LZ);
-    box.castShadow = true; box.receiveShadow = true;
+    box.position.set(x, FY + LH / 2, LZ);
+    box.receiveShadow = true;
     g.add(box);
     const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.10, 10), metal);
-    handle.position.set(x + LW * 0.33, -1.05 + LH * 0.56, LZ + LD / 2 + 0.012);
+    handle.position.set(x + LW * 0.33, FY + LH * 0.56, LZ + LD / 2 + 0.012);
     g.add(handle);
   }
   // plinth under the lockers
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(9 * LS, 0.08, LD + 0.03),
     new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.9 }));
-  plinth.position.set(0, -1.05 + 0.04, LZ); g.add(plinth);
+  plinth.position.set(0, FY + 0.04, LZ); g.add(plinth);
 
   // long bench, further back so it reads as depth
   const benchMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xb98d5c, roughness: 0.55 });
-  const BZ = -2.05, BH = 0.45;
+  const BZ = -2.05, BH = 0.42;
   const seatB = new THREE.Mesh(new THREE.BoxGeometry(3.60, 0.062, 0.40), benchMat);
-  seatB.position.set(-0.10, -1.05 + BH, BZ); seatB.castShadow = true; seatB.receiveShadow = true;
+  seatB.position.set(-0.10, FY + BH, BZ); seatB.receiveShadow = true;
   g.add(seatB);
   for (const sx of [-1.58, 1.28]) {
     const legM = new THREE.Mesh(new THREE.BoxGeometry(0.060, BH - 0.03, 0.34), metal);
-    legM.position.set(sx, -1.05 + (BH - 0.03) / 2, BZ); legM.castShadow = true; g.add(legM);
+    legM.position.set(sx, FY + (BH - 0.03) / 2, BZ); g.add(legM);
   }
 
   // football with pentagon panels
-  const ball = buildBall(0.105);
-  ball.position.set(0.44, -1.05 + 0.105, -1.55); ball.castShadow = true; ball.receiveShadow = true;
+  const ball = buildBall(0.090);
+  ball.position.set(-0.58, FY + 0.090, -1.90); ball.receiveShadow = true;
   g.add(ball);
 
   // bottle with a label, standing on the bench
-  const BX = 0.74, BY = -1.05 + BH + 0.031, BZZ = BZ;
+  const BX = 0.62, BY = FY + BH + 0.031, BZZ = BZ;
   const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.034, 0.20, 20),
     new THREE.MeshStandardMaterial({ color: 0x63b9a6, roughness: 0.30, metalness: 0.1 }));
-  bottle.position.set(BX, BY + 0.10, BZZ); bottle.castShadow = true; g.add(bottle);
+  bottle.position.set(BX, BY + 0.10, BZZ); g.add(bottle);
   const label = new THREE.Mesh(new THREE.CylinderGeometry(0.0312, 0.0332, 0.072, 20, 1, true),
     new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.62, side: THREE.DoubleSide }));
   label.position.set(BX, BY + 0.105, BZZ); g.add(label);
@@ -321,11 +351,11 @@ function buildRoom(woodTex) {
   // ceiling light line + two soft panels
   const stripMat = new THREE.MeshBasicMaterial({ color: 0xfff1d8 });
   const strip = new THREE.Mesh(new THREE.BoxGeometry(4.20, 0.030, 0.14), stripMat);
-  strip.position.set(0, 2.24, -1.55); g.add(strip);
+  strip.position.set(0, 2.51, -1.55); g.add(strip);
   const panelMat = new THREE.MeshBasicMaterial({ color: 0xfff3dd });
   for (const px of [-2.4, 2.4]) {
     const pnl = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.26), panelMat);
-    pnl.rotation.x = Math.PI / 2; pnl.position.set(px, 2.26, 0.15); g.add(pnl);
+    pnl.rotation.x = Math.PI / 2; pnl.position.set(px, 2.53, 0.15); g.add(pnl);
   }
   return g;
 }
@@ -396,34 +426,34 @@ Promise.all([
 
   // three low ceiling lamps along the strip fake a long area light
   for (const lx of [-1.5, 0, 1.5]) {
-    const lamp = new THREE.SpotLight(0xfff2dd, 5.5, 14, 1.2, 1.0, 1.4);
-    lamp.position.set(lx, 2.18, -1.55);
-    lamp.target.position.set(lx * 0.55, -1.05, -1.0);
+    const lamp = new THREE.SpotLight(0xfff2dd, 4.0, 14, 1.2, 1.0, 0.8);
+    lamp.position.set(lx, 2.45, -1.55);
+    lamp.target.position.set(lx * 0.55, FY, -1.0);
     scene.add(lamp, lamp.target);
   }
 
   // key: wide, fully soft-edged, the only shadow caster
-  const key = new THREE.SpotLight(0xfff4e6, 5.2, 14, 1.05, 1.0, 1.5);
-  key.position.set(2.05, 2.05, 2.30);
+  const key = new THREE.SpotLight(0xfff4e6, 4.6, 14, 1.05, 1.0, 1.5);
+  key.position.set(0.85, 2.45, 1.55);
   key.target.position.set(0, 0.45, 0);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 7;
+  key.shadow.radius = 10;
   key.shadow.bias = -0.0012;
   key.shadow.camera.near = 0.5; key.shadow.camera.far = 12;
   scene.add(key, key.target);
 
   // wall wash so the locker room reads, not a black void
   const wash = new THREE.SpotLight(0xffe9c9, 15, 14, 1.25, 1.0, 1.2);
-  wash.position.set(0, 1.95, -1.30);
-  wash.target.position.set(0, 0.10, -4.10);
+  wash.position.set(0, 2.10, -1.30);
+  wash.target.position.set(0, -0.20, -4.10);
   scene.add(wash, wash.target);
 
-  // foreground floor wash so the room reads wide, not murky
-  const floorWash = new THREE.SpotLight(0xffe6c6, 6.0, 14, 1.10, 1.0, 1.2);
-  floorWash.position.set(0.2, 2.10, 1.70);
-  floorWash.target.position.set(0, -1.05, 0.70);
-  scene.add(floorWash, floorWash.target);
+  // even, shadowless floor light - no blotches on the wood
+  const floorFill = new THREE.DirectionalLight(0xffe8cc, 1.00);
+  floorFill.position.set(0.4, 3.0, 1.2);
+  floorFill.target.position.set(0, FY, -0.4);
+  scene.add(floorFill, floorFill.target);
 
   const fill = new THREE.SpotLight(0xc6dcff, 2.2, 12, 1.2, 1.0, 1.4);
   fill.position.set(-2.6, 1.30, 1.70);
@@ -464,13 +494,13 @@ Promise.all([
 /* -------------------------------------------------------------- controls */
 const state = {
   yaw: params.has('yaw') ? parseFloat(params.get('yaw')) : 0.42,
-  pitch: params.has('pitch') ? parseFloat(params.get('pitch')) : 0.10,
+  pitch: params.has('pitch') ? parseFloat(params.get('pitch')) : 0.161,
   dist: params.has('dist') ? parseFloat(params.get('dist')) : 3.15,
   yawVel: 0, pitchVel: 0,
   dragging: false, lastX: 0, lastY: 0, lastT: 0,
   idle: 0, pointers: new Map(), pinchStart: 0, pinchDist: 1.62,
   userDist: params.has('dist'),
-  target: new THREE.Vector3(0, 0.50, 0),
+  target: new THREE.Vector3(0, 0.62, 0),
 };
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -552,7 +582,7 @@ function measureFps() {
 function fitDist() {
   const a = Math.max(0.34, window.innerWidth / Math.max(1, window.innerHeight));
   const tanY = Math.tan(camera.fov * Math.PI / 360);
-  const byH = 1.26 / (0.70 * 2 * tanY);     // kit is 1.26 tall in model space
+  const byH = 1.26 / (0.565 * 2 * tanY);    // kit is 1.26 tall; hold it at ~56% of frame height
   const byW = 0.86 / (2 * tanY * a);
   return Math.min(3.8, Math.max(1.6, Math.max(byH, byW)));
 }
