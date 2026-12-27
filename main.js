@@ -24,54 +24,67 @@ function tex(url, srgb = true) {
 }
 
 /* ------------------------------------------------------------------ shirt */
-const H = 0.72;                       // shirt height in metres
-const NECK = 0.086;
-const W_F = 0.55;                     // shoulder width reference for the hanger
-const W_B = 0.55;
-const DEPTH = 0.155;                  // half-depth of the body
+const H = 0.70;                        // body height, hem to collar
+const RX = 0.260, RZ = 0.130;          // half width / half depth at the chest
+const ARC = 1.2566;                    // 72 deg: each panel spans this either side of centre
 
-// radius profile: hem -> waist -> chest -> shoulder -> neck
-const PROFILE = [
-  [0.00, 0.262, 0.170],
-  [0.14, 0.246, 0.158],
-  [0.42, 0.220, 0.142],
-  [0.62, 0.242, 0.155],
-  [0.80, 0.258, 0.166],
-  [0.90, 0.238, 0.158],
-  [0.96, 0.150, 0.120],
-  [1.00, 0.088, 0.080],
+const PROF = [                         // t, width mult, depth mult
+  [0.00, 0.900, 0.900],
+  [0.28, 0.860, 0.865],
+  [0.55, 0.900, 0.900],
+  [0.76, 1.000, 1.000],
+  [0.88, 0.985, 0.970],
+  [0.94, 0.740, 0.800],
+  [0.98, 0.470, 0.560],
+  [1.00, 0.330, 0.420],
 ];
 
-function radiusAt(t) {
-  for (let i = 1; i < PROFILE.length; i++) {
-    if (t <= PROFILE[i][0]) {
-      const [t0, x0, z0] = PROFILE[i - 1];
-      const [t1, x1, z1] = PROFILE[i];
+function smooth(x, a, b) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function profAt(t) {
+  for (let i = 1; i < PROF.length; i++) {
+    if (t <= PROF[i][0]) {
+      const [t0, x0, z0] = PROF[i - 1], [t1, x1, z1] = PROF[i];
       const k = (t - t0) / (t1 - t0);
       const e = k * k * (3 - 2 * k);
       return [x0 + (x1 - x0) * e, z0 + (z1 - z0) * e];
     }
   }
-  return [PROFILE[PROFILE.length - 1][1], PROFILE[PROFILE.length - 1][2]];
+  const last = PROF[PROF.length - 1];
+  return [last[1], last[2]];
 }
 
-function buildTorso(mats) {
-  const RINGS = 46, SEG = 64;
+// shoulders slope down away from the neck
+function dropAt(t, a) {
+  const w = smooth(t, 0.86, 0.945) * (1 - smooth(t, 0.955, 1.0));
+  const s = Math.sin(a);
+  return 0.045 * s * s * w;
+}
+
+// superellipse cross-section: flat chest face, tight corners, so the print
+// stays on the face and turns away sharply at the side seam
+const SE = 2.6;
+function nX(a) { const v = Math.sin(a); return Math.sign(v) * Math.pow(Math.abs(v), 2 / SE); }
+function nZ(a) { const v = Math.cos(a); return Math.sign(v) * Math.pow(Math.abs(v), 2 / SE); }
+
+function panelGeo(a0, a1, segs, rings) {
   const pos = [], uv = [], idx = [];
-  for (let i = 0; i <= RINGS; i++) {
-    const t = i / RINGS;
-    const y = t * H;
-    const [rx, rz] = radiusAt(t);
-    for (let j = 0; j <= SEG; j++) {
-      const a = (j / SEG) * Math.PI * 2 - Math.PI / 2;  // j=0 at the left seam, front spans the first half
-      const fold = 1 + 0.004 * Math.sin(a * 6 + t * 9); // faint cloth ripple
-      pos.push(Math.sin(a) * rx * fold, y, Math.cos(a) * rz * fold);
-      uv.push(j / SEG, t);
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings, y = t * H;
+    const [sx, sz] = profAt(t);
+    for (let j = 0; j <= segs; j++) {
+      const k = j / segs;
+      const a = a0 + (a1 - a0) * k;
+      pos.push(RX * nX(a) * sx, y - dropAt(t, a), RZ * nZ(a) * sz);
+      uv.push(k, t);
     }
   }
-  for (let i = 0; i < RINGS; i++) {
-    for (let j = 0; j < SEG; j++) {
-      const a = i * (SEG + 1) + j, b = a + 1, c = a + SEG + 1, d = c + 1;
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < segs; j++) {
+      const a = i * (segs + 1) + j, b = a + 1, c = a + segs + 1, d = c + 1;
       idx.push(a, b, c, c, b, d);
     }
   }
@@ -107,15 +120,6 @@ function tubeGeo(p0, p1, r0, r1, SEG = 26, RINGS = 14) {
       idx.push(a, b, c, c, b, d);
     }
   }
-  // cap the far end so the body is closed
-  const capStart = pos.length / 3;
-  pos.push(p1.x, p1.y, p1.z); uv.push(0.5, 1);
-  for (let j = 0; j <= SEG; j++) {
-    const a = (j / SEG) * Math.PI * 2;
-    const p = new THREE.Vector3().copy(p1).addScaledVector(b1, Math.cos(a) * r1).addScaledVector(b2, Math.sin(a) * r1);
-    pos.push(p.x, p.y, p.z); uv.push(j / SEG, 1);
-  }
-  for (let j = 0; j < SEG; j++) idx.push(capStart, capStart + 1 + j, capStart + 2 + j);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -124,71 +128,88 @@ function tubeGeo(p0, p1, r0, r1, SEG = 26, RINGS = 14) {
   return g;
 }
 
+// one sleeve: a cut cone hung 40 deg off the vertical from the shoulder
 function buildSleeve(side, mats) {
-  // sleeve grows out of the shoulder and falls down-outward; the first ring
-  // sits inside the torso so the seam is closed from every angle
-  const p0 = new THREE.Vector3(side * 0.140, H * 0.845, 0.0);
-  const p1 = new THREE.Vector3(side * 0.285, H * 0.330, 0.020);
-  const g = tubeGeo(p0, p1, 0.088, 0.070, 26, 18);
-  const m = new THREE.Mesh(g, mats.sleeve);
-  m.castShadow = true;
-  m.material.side = THREE.DoubleSide;
   const grp = new THREE.Group();
-  grp.add(m);
-  const inner = new THREE.Mesh(tubeGeo(p1, new THREE.Vector3().copy(p1).addScaledVector(new THREE.Vector3().subVectors(p0, p1).normalize(), 0.045), 0.070, 0.066, 20, 3), mats.navyBand);
-  inner.material = mats.navyBand;
-  grp.add(inner);
-  // cuff band at the sleeve opening
-  const dir = new THREE.Vector3().subVectors(p1, p0).normalize();
-  const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.073, 0.009, 8, 28), mats.navyBand);
-  cuff.position.copy(p1).addScaledVector(dir, -0.004);
+  const ANG = 0.52;                                    // 30 deg off vertical
+  const start = new THREE.Vector3(side * 0.205, H * 0.845, -0.006);
+  const dir = new THREE.Vector3(side * Math.sin(ANG), -Math.cos(ANG), 0.075).normalize();
+  const end = start.clone().addScaledVector(dir, 0.225);
+
+  const arm = new THREE.Mesh(tubeGeo(start, end, 0.096, 0.089, 26, 12), mats.sleeve);
+  arm.castShadow = true;
+  grp.add(arm);
+
+  // the inside of the opening is fabric, not a hole
+  const lipEnd = end.clone().addScaledVector(dir, -0.052);
+  const lip = new THREE.Mesh(tubeGeo(end, lipEnd, 0.088, 0.081, 22, 3), mats.navyInner);
+  grp.add(lip);
+
+  // close the opening with fabric so the cuff is not a hole
+  const cap = new THREE.Mesh(new THREE.CircleGeometry(0.084, 26), mats.navyInner);
+  cap.position.copy(lipEnd);
+  cap.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+  grp.add(cap);
+
+  // cuff ring at the opening
+  const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.089, 0.0110, 9, 30), mats.navyBand);
+  cuff.position.copy(end).addScaledVector(dir, -0.004);
   cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
   cuff.castShadow = true;
   grp.add(cuff);
+  grp.scale.z = 0.74;                                  // flatten the tube so it does not lie over the chest
   return grp;
 }
 
-function shirtMaterial(map, nrm) {
-  const m = new THREE.MeshStandardMaterial({
-    map, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.35,
-    side: THREE.FrontSide,
-  });
+function clothMat(map, nrm, rep) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.32 });
   if (nrm) {
-    nrm.wrapS = nrm.wrapT = THREE.RepeatWrapping;
-    nrm.repeat.set(3, 3);
-    m.normalMap = nrm;
-    m.normalScale = new THREE.Vector2(0.55, 0.55);
+    const n = nrm.clone();
+    n.wrapS = n.wrapT = THREE.RepeatWrapping;
+    n.repeat.set(rep || 3, rep || 3);
+    n.needsUpdate = true;
+    m.normalMap = n;
+    m.normalScale = new THREE.Vector2(0.5, 0.5);
   }
   return m;
 }
 
-function buildJersey(tFront, tBack, mats) {
+function buildJersey(T, mats) {
   const g = new THREE.Group();
-  const geo = buildTorso(mats);
-  const body = new THREE.Mesh(geo, shirtMaterial(tFront, mats.nrm));
-  body.castShadow = true;
-  g.add(body);
+
+  // front panel: the photo, mapped once, straight on the chest face
+  const front = new THREE.Mesh(panelGeo(-ARC, ARC, 28, 40), clothMat(mats.frontTex, mats.nrm, 2.4));
+  front.castShadow = true;
+  g.add(front);
+
+  // back panel: same, mirrored around the body so the name reads correctly
+  const back = new THREE.Mesh(panelGeo(Math.PI - ARC, Math.PI + ARC, 28, 40), clothMat(mats.backTex, mats.nrm, 2.4));
+  back.castShadow = true;
+  g.add(back);
+
+  // plain fabric gussets close the body between the two panels
+  for (const s of [-1, 1]) {
+    const a0 = s > 0 ? ARC : -Math.PI + ARC;
+    const a1 = s > 0 ? Math.PI - ARC : -ARC;
+    const gus = new THREE.Mesh(panelGeo(a0, a1, 14, 40), clothMat(mats.navyTex, mats.nrm, 5));
+    gus.castShadow = true;
+    g.add(gus);
+  }
 
   g.add(buildSleeve(-1, mats), buildSleeve(1, mats));
 
-  // collar ring
-  const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.098, 0.016, 10, 40),
-    new THREE.MeshStandardMaterial({ color: 0x0d1730, roughness: 0.9 })
-  );
+  // collar: a closed band of kit colour round the neck
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.017, 10, 44), mats.navyBand);
   collar.rotation.x = Math.PI / 2;
-  collar.position.y = H - 0.004;
-  collar.scale.set(1, 0.92, 1);
+  collar.scale.set(1, 0.70, 1);
+  collar.position.y = H - 0.010;
   collar.castShadow = true;
   g.add(collar);
 
-  // close the hem
-  const hem = new THREE.Mesh(
-    new THREE.CircleGeometry(0.252, 48),
-    new THREE.MeshStandardMaterial({ color: 0x0a1224, roughness: 1 })
-  );
+  // hem: a slight curve, narrower than the chest
+  const hem = new THREE.Mesh(new THREE.CircleGeometry(0.234, 48), mats.navyInner);
   hem.rotation.x = Math.PI / 2;
-  hem.scale.set(1, 0.66, 1);
+  hem.scale.set(1, 0.48, 1);
   hem.position.y = 0.001;
   g.add(hem);
 
@@ -200,9 +221,7 @@ function buildHanger(woodTex) {
   const g = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xc39a63, roughness: 0.5, metalness: 0.02 });
   const metal = new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.28, metalness: 0.9 });
-
-  // two sloped arms meeting under the hook
-  const armLen = W_F * 0.46;
+  const armLen = 0.26;
   for (const s of [-1, 1]) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.019, 0.030), wood);
     arm.position.set(s * armLen * 0.46, -armLen * 0.115, 0);
@@ -210,57 +229,51 @@ function buildHanger(woodTex) {
     arm.castShadow = true;
     g.add(arm);
   }
-  // lower rail
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(W_F * 0.50, 0.015, 0.024), wood);
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.015, 0.024), wood);
   rail.position.set(0, -0.128, 0);
   rail.castShadow = true;
   g.add(rail);
-
-  // neck block + stem
   const neck = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.05, 0.030), wood);
   neck.position.set(0, 0.005, 0);
   g.add(neck);
-
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.10, 12), metal);
   stem.position.set(0, 0.075, 0);
   g.add(stem);
-
-  // hook: a real J curve
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.118, 0),
-    new THREE.Vector3(0, 0.168, 0),
-    new THREE.Vector3(0.012, 0.196, 0),
-    new THREE.Vector3(0.040, 0.198, 0),
+    new THREE.Vector3(0, 0.118, 0), new THREE.Vector3(0, 0.168, 0),
+    new THREE.Vector3(0.012, 0.196, 0), new THREE.Vector3(0.040, 0.198, 0),
     new THREE.Vector3(0.055, 0.176, 0),
   ]);
   const hook = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.0058, 8, false), metal);
   hook.castShadow = true;
   g.add(hook);
-
   return g;
 }
 
 /* ----------------------------------------------------------------- shorts */
-function buildShorts(woodTex, mint, navy) {
+function buildShorts(mats) {
   const g = new THREE.Group();
-  const waistY = 0.34, legLen = 0.25;
-  // waistband (closed ring)
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.142, 0.145, 0.055, 40, 1, false), navy);
-  band.position.y = waistY; band.scale.z = 0.66; band.castShadow = true; g.add(band);
-  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.158, 0.15, 40, 1, false), navy);
-  seat.position.y = waistY - 0.10; seat.scale.z = 0.66; seat.castShadow = true; g.add(seat);
-  // two closed legs
+  const waistY = 0.40, legLen = 0.34;
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.206, 0.208, 0.062, 40, 1, false), mats.shortsMat);
+  band.position.y = waistY; band.scale.z = 0.60; band.castShadow = true; g.add(band);
+
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.206, 0.200, 0.14, 40, 1, false), mats.shortsMat);
+  seat.position.y = waistY - 0.10; seat.scale.z = 0.60; seat.castShadow = true; g.add(seat);
+
   for (const side of [-1, 1]) {
-    const p0 = new THREE.Vector3(side * 0.076, waistY - 0.16, 0);
-    const p1 = new THREE.Vector3(side * 0.086, waistY - 0.16 - legLen, 0.004);
-    const leg = new THREE.Mesh(tubeGeo(p0, p1, 0.086, 0.092, 24, 10), navy);
-    leg.castShadow = true; leg.material = navy.clone(); leg.material.side = THREE.DoubleSide;
-    g.add(leg);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.016, legLen + 0.06, 0.115), mint);
-    stripe.position.set(side * 0.160, waistY - 0.14 - legLen / 2, 0.0);
-    stripe.castShadow = true;
-    g.add(stripe);
+    const p0 = new THREE.Vector3(side * 0.096, waistY - 0.13, 0);
+    const p1 = new THREE.Vector3(side * 0.104, waistY - 0.13 - legLen, 0.004);
+    const leg = new THREE.Mesh(tubeGeo(p0, p1, 0.106, 0.098, 24, 8), mats.shortsMat);
+    leg.scale.z = 0.80; leg.castShadow = true; g.add(leg);
+    // thin kit stripe down the outside of each leg
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.050, legLen + 0.10, 0.020), mats.mint);
+    stripe.position.set(side * 0.196, waistY - 0.12 - legLen / 2, 0.010);
+    stripe.castShadow = true; g.add(stripe);
   }
+
+  // crotch: a small piece joining the two legs
+  const join = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.13), mats.shortsMat);
+  join.position.set(0, waistY - 0.16, 0); join.castShadow = true; g.add(join);
   return g;
 }
 
@@ -365,6 +378,7 @@ const files = {
   sleeve: './p_sleeve.jpg',
   nrm: './normal.jpg',
   wood: './wood.jpg',
+  navy: './p_navy.jpg',
 };
 
 Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then((pairs) => {
@@ -389,13 +403,23 @@ Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then
   pmrem.dispose();
 
   const mint = new THREE.MeshStandardMaterial({ color: 0x8ed3bd, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide });
-  const navy = new THREE.MeshStandardMaterial({ color: 0x121c33, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.3 });
-    const sleeveMat = new THREE.MeshStandardMaterial({ map: T.sleeve, roughness: 0.9, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide });
-  const mats = { sleeve: sleeveMat, nrm: T.nrm, navyBand: navy };
+  const navy = new THREE.MeshStandardMaterial({ color: 0x18233c, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.3 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ map: T.navy, roughness: 0.93, metalness: 0.0, envMapIntensity: 0.3 });
+  sleeveMat.map = T.navy.clone(); sleeveMat.map.needsUpdate = true;
+  sleeveMat.map.wrapS = sleeveMat.map.wrapT = THREE.RepeatWrapping;
+  sleeveMat.map.repeat.set(2, 3);
+  const navyInner = new THREE.MeshStandardMaterial({ color: 0x0c1526, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.25, side: THREE.DoubleSide });
+  const shortsMat = new THREE.MeshStandardMaterial({ map: T.navy, color: 0xffffff, roughness: 0.92, metalness: 0.0, envMapIntensity: 0.3 });
+  shortsMat.map.wrapS = shortsMat.map.wrapT = THREE.RepeatWrapping;
+  shortsMat.map.repeat.set(3, 3);
+  const atlasF = T.front.clone(); atlasF.needsUpdate = true; atlasF.offset.x = 0.0; atlasF.repeat.x = 0.5;
+  const atlasB = T.front.clone(); atlasB.needsUpdate = true; atlasB.offset.x = 0.5; atlasB.repeat.x = 0.5;
+  const mats = { sleeve: sleeveMat, nrm: T.nrm, navyBand: navy, navyInner,
+    frontTex: atlasF, backTex: atlasB, navyTex: T.navy, shortsMat, mint };
   const model = new THREE.Group();
   scene.add(model);
   window.__model = model;
-  model.add(buildJersey(T.front, T.back, mats));
+  model.add(buildJersey(T, mats));
 
   const hanger = buildHanger(T.wood);
   hanger.position.set(0, H * 0.965, -0.030);
@@ -403,14 +427,14 @@ Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then
   model.add(hanger);
 
   // full kit: shorts hanging on their own wooden hanger behind-right
-  const shorts = buildShorts(T.wood, mint, navy);
-  shorts.position.set(0.46, 0.02, -0.34);
-  shorts.rotation.y = -0.22;
+  const shorts = buildShorts(mats);
+  shorts.position.set(0.30, 0.02, -0.52);
+  shorts.rotation.y = 0.18;
   model.add(shorts);
   const hanger2 = buildHanger(T.wood);
-  hanger2.position.set(0.46, 0.40, -0.36);
+  hanger2.position.set(0.30, 0.40, -0.54);
   hanger2.scale.setScalar(0.80);
-  hanger2.rotation.y = -0.22;
+  hanger2.rotation.y = 0.18;
   model.add(hanger2);
 
   scene.add(buildRoom(T.wood));
@@ -472,11 +496,11 @@ Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then
 const state = {
   yaw: params.has('yaw') ? parseFloat(params.get('yaw')) : 0,
   pitch: params.has('pitch') ? parseFloat(params.get('pitch')) : 0.06,
-  dist: params.has('dist') ? parseFloat(params.get('dist')) : 2.95,
+  dist: params.has('dist') ? parseFloat(params.get('dist')) : 2.72,
   yawVel: 0, pitchVel: 0,
   dragging: false, lastX: 0, lastY: 0, lastT: 0,
   idle: 0, pointers: new Map(), pinchStart: 0, pinchDist: 1.62,
-  target: new THREE.Vector3(0, 0.40, 0),
+  target: new THREE.Vector3(0, 0.35, 0),
 };
 
 canvas.addEventListener('pointerdown', (e) => {
