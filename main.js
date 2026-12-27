@@ -88,12 +88,36 @@ function kitMaterial(design, nrm) {
   return m;
 }
 
+
+function buildSleeveLining() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color().setRGB(0.0032, 0.0100, 0.0330),
+    roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide,
+  });
+  for (const s of [1, -1]) {
+    const A = new THREE.Vector3(s * 0.395, 0.412, -0.050);
+    const B = new THREE.Vector3(s * 0.540, 0.472, -0.096);
+    const dir = B.clone().sub(A);
+    const len = dir.length();
+    const geo = new THREE.CylinderGeometry(0.076, 0.094, len, 22, 1, false);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.copy(A).add(B).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    m.scale.set(1.0, 1.0, 0.88);
+    m.castShadow = false; m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+
 function buildKit(T, mats) {
   const g = new THREE.Group();
   const mesh = new THREE.Mesh(kitGeometry(T.kit), mats.kitMat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   g.add(mesh);
+  g.add(buildSleeveLining());
   g.scale.setScalar(KIT_SCALE);
   g.position.y = 0.62;                   // hem of the shorts near the floor line
   return g;
