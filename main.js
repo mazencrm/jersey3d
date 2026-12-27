@@ -372,7 +372,7 @@ const state = {
   dragging: false, lastX: 0, lastY: 0, lastT: 0,
   idle: 0, pointers: new Map(), pinchStart: 0, pinchDist: 1.62,
   userDist: params.has('dist'),
-  target: new THREE.Vector3(0, 0.42, 0),
+  target: new THREE.Vector3(0, 0.64, 0),
 };
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -442,8 +442,8 @@ let fpsAcc = 0, fpsN = 0, fpsVal = 0;
 function fitDist() {
   const a = Math.max(0.34, window.innerWidth / Math.max(1, window.innerHeight));
   const tanY = Math.tan(camera.fov * Math.PI / 360);
-  const byH = 1.30 / (0.78 * 2 * tanY);
-  const byW = 0.82 / (0.86 * 2 * tanY * a);
+  const byH = 1.90 / (2 * tanY);
+  const byW = 0.88 / (2 * tanY * a);
   return Math.min(3.4, Math.max(1.6, Math.max(byH, byW)));
 }
 
