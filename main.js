@@ -27,7 +27,7 @@ function tex(url, srgb = true) {
 const H = 0.72;                       // shirt height in metres
 const W_F = H * (880 / 1069);         // front cutout aspect
 const W_B = H * (723 / 873);          // back cutout aspect
-const DEPTH = 0.085;                  // how far the chest bulges
+const DEPTH = 0.080;                  // how far the chest bulges
 
 function shellGeometry(w, h, depth) {
   const g = new THREE.PlaneGeometry(w, h, 56, Math.round(56 * h / w));
@@ -52,18 +52,36 @@ function shirtMaterial(map) {
 function buildJersey(tFront, tBack) {
   const g = new THREE.Group();
 
+  const thick = (map) => new THREE.MeshStandardMaterial({
+    map, alphaTest: 0.5, side: THREE.DoubleSide, color: 0x121c33,
+    roughness: 1.0, metalness: 0.0, envMapIntensity: 0.15,
+  });
+
   const front = new THREE.Mesh(shellGeometry(W_F, H, DEPTH), shirtMaterial(tFront));
-  front.position.set(0, H / 2, 0.018);
+  front.position.set(0, H / 2, 0.020);
   front.castShadow = true;
   g.add(front);
+  const frontBack = new THREE.Mesh(shellGeometry(W_F, H, DEPTH), thick(tFront));
+  frontBack.position.set(0, H / 2, 0.006);
+  g.add(frontBack);
 
   const backGroup = new THREE.Group();
   backGroup.rotation.y = Math.PI;
   const back = new THREE.Mesh(shellGeometry(W_B, H, DEPTH), shirtMaterial(tBack));
-  back.position.set(0, H / 2, 0.018);
+  back.position.set(0, H / 2, 0.020);
   back.castShadow = true;
   backGroup.add(back);
+  const backBack = new THREE.Mesh(shellGeometry(W_B, H, DEPTH), thick(tBack));
+  backBack.position.set(0, H / 2, 0.006);
+  backGroup.add(backBack);
   g.add(backGroup);
+
+  // soft body inside the shell: gives a real profile at 90 degrees
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0c1428, roughness: 0.98, metalness: 0.0 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), bodyMat);
+  body.scale.set(W_F * 0.36, H * 0.47, DEPTH * 0.80);
+  body.position.set(0, H * 0.50, 0);
+  g.add(body);
 
   return g;
 }
@@ -75,7 +93,7 @@ function buildHanger(woodTex) {
   const metal = new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.28, metalness: 0.9 });
 
   // two sloped arms meeting under the hook
-  const armLen = W_F * 0.40;
+  const armLen = W_F * 0.46;
   for (const s of [-1, 1]) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.019, 0.030), wood);
     arm.position.set(s * armLen * 0.46, -armLen * 0.115, 0);
@@ -143,8 +161,8 @@ Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then
   scene.add(buildJersey(T.front, T.back));
 
   const hanger = buildHanger(T.wood);
-  hanger.position.set(0, H * 0.90, -0.014);
-  hanger.scale.setScalar(0.82);
+  hanger.position.set(0, H * 0.985, -0.016);
+  hanger.scale.setScalar(0.95);
   scene.add(hanger);
 
   /* lights: soft, cinematic, warm key + cool fill + rim */
@@ -173,6 +191,24 @@ Promise.all(Object.entries(files).map(async ([k, p]) => [k, await tex(p)])).then
   rim2.position.set(1.1, 1.0, -1.5);
   rim2.target.position.set(0, 0.5, 0);
   scene.add(rim2, rim2.target);
+
+  // soft contact shadow so the shirt is not floating
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  const cx = cv.getContext('2d');
+  const grd = cx.createRadialGradient(128, 128, 6, 128, 128, 126);
+  grd.addColorStop(0, 'rgba(0,0,0,0.85)');
+  grd.addColorStop(0.45, 'rgba(0,0,0,0.38)');
+  grd.addColorStop(1, 'rgba(0,0,0,0)');
+  cx.fillStyle = grd; cx.fillRect(0, 0, 256, 256);
+  const shTex = new THREE.CanvasTexture(cv);
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5, 0.62),
+    new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false, opacity: 0.75 })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.set(0, -0.30, 0);
+  scene.add(shadow);
 
   start();
 });
