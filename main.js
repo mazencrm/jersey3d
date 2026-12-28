@@ -368,7 +368,7 @@ window.addEventListener('unhandledrejection', (e) => window.__errors.push('promi
 
 const files = {
   kit: './kit.bin',
-  design: './design.webp',
+  design: './design.webp?v=27',
   wood: './wood.jpg',
   navy: './p_navy.jpg',
 };
