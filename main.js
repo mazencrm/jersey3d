@@ -291,10 +291,10 @@ function buildRoom(woodTex) {
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1e, roughness: 0.95 });
   const back = new THREE.Mesh(new THREE.PlaneGeometry(18, 3.3), wallMat);
   back.position.set(0, 1.15, -4.40); back.receiveShadow = true; g.add(back);
-  const left = new THREE.Mesh(new THREE.PlaneGeometry(10, 3.3), wallMat);
-  left.rotation.y = Math.PI / 2; left.position.set(-4.20, 1.15, -1.30); left.receiveShadow = true; g.add(left);
-  const right = new THREE.Mesh(new THREE.PlaneGeometry(10, 3.3), wallMat);
-  right.rotation.y = -Math.PI / 2; right.position.set(4.20, 1.15, -1.30); right.receiveShadow = true; g.add(right);
+  const left = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 3.3), wallMat);
+  left.rotation.y = Math.PI / 2; left.position.set(-3.15, 1.15, -1.60); left.receiveShadow = true; g.add(left);
+  const right = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 3.3), wallMat);
+  right.rotation.y = -Math.PI / 2; right.position.set(3.15, 1.15, -1.60); right.receiveShadow = true; g.add(right);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), new THREE.MeshStandardMaterial({ color: 0x1a130d, roughness: 1 }));
   ceil.rotation.x = Math.PI / 2; ceil.position.y = 2.55; g.add(ceil);
 
