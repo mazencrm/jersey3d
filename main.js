@@ -95,8 +95,9 @@ function kitMaterial(design, nrm) {
 function buildSleeveLining() {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color().setRGB(0.0032, 0.0100, 0.0330),
-    roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide,
+    color: new THREE.Color().setRGB(0.0060, 0.0150, 0.0420),
+    emissive: new THREE.Color().setRGB(0.0026, 0.0068, 0.0180),
+    roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide,
   });
   for (const s of [1, -1]) {
     const A = new THREE.Vector3(s * 0.395, 0.412, -0.050);
@@ -405,6 +406,7 @@ Promise.all([
   sleeveMat.map = T.navy.clone(); sleeveMat.map.needsUpdate = true;
   sleeveMat.map.wrapS = sleeveMat.map.wrapT = THREE.RepeatWrapping;
   sleeveMat.map.repeat.set(2, 3);
+  if (T.design) { T.design.wrapS = THREE.RepeatWrapping; T.design.wrapT = THREE.ClampToEdgeWrapping; }
   const kitMat = kitMaterial(T.design);
   const mats = { kitMat };
   const model = new THREE.Group();
